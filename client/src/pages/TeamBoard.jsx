@@ -311,6 +311,7 @@ export default function TeamBoard() {
                   {/* Left */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                     <p style={{ margin: 0, fontWeight: 800, fontSize: '0.84rem', color: 'white', lineHeight: 1.3, wordBreak: 'break-word' }}>
+                      <span style={{ color: st.color, marginRight: 6 }}>{idx + 1}.</span>
                       {item.title}
                     </p>
 
