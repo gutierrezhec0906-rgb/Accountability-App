@@ -284,7 +284,7 @@ export default function TeamBoard() {
             <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '1rem' }}>No actions match this filter.</p>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {filtered.map((item, idx) => {
               const { st } = item;
               const activeDue = item.recommitmentDate || item.dueDate;
@@ -301,76 +301,76 @@ export default function TeamBoard() {
                   background: '#1a2640',
                   border: `1px solid ${st.color}30`,
                   borderLeft: `5px solid ${st.color}`,
-                  borderRadius: 12,
-                  padding: '14px 20px',
+                  borderRadius: 10,
+                  padding: '9px 16px',
                   display: 'grid',
                   gridTemplateColumns: '1fr auto',
-                  gap: '8px 20px',
+                  gap: '6px 16px',
                   alignItems: 'start',
                 }}>
                   {/* Left */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontWeight: 800, fontSize: '1rem', color: 'white', lineHeight: 1.35, wordBreak: 'break-word' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    <p style={{ margin: 0, fontWeight: 800, fontSize: '0.84rem', color: 'white', lineHeight: 1.3, wordBreak: 'break-word' }}>
                       {item.title}
                     </p>
 
                     {/* Meta — fixed columns */}
                     <div style={{ display: 'grid', gridTemplateColumns: '200px 220px 160px auto', alignItems: 'center' }}>
                       {/* Creator */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 72, flexShrink: 0 }}>Creator</span>
-                        <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#4338ca)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, color: 'white', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 64, flexShrink: 0 }}>Creator</span>
+                        <div style={{ width: 17, height: 17, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#4338ca)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.56rem', fontWeight: 900, color: 'white', flexShrink: 0 }}>
                           {item.ownerName.charAt(0).toUpperCase()}
                         </div>
-                        <span style={{ fontSize: '0.83rem', fontWeight: 700, color: '#a5b4fc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.ownerName}</span>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a5b4fc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.ownerName}</span>
                       </div>
 
                       {/* Responsible */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 80, flexShrink: 0 }}>Responsible</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 70, flexShrink: 0 }}>Responsible</span>
                         {item.owner ? (
                           <>
-                            <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'linear-gradient(135deg,#0891b2,#0e7490)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, color: 'white', flexShrink: 0 }}>
+                            <div style={{ width: 17, height: 17, borderRadius: '50%', background: 'linear-gradient(135deg,#0891b2,#0e7490)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.56rem', fontWeight: 900, color: 'white', flexShrink: 0 }}>
                               {item.owner.charAt(0).toUpperCase()}
                             </div>
-                            <span style={{ fontSize: '0.83rem', fontWeight: 700, color: '#67e8f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.owner}</span>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#67e8f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.owner}</span>
                           </>
                         ) : (
-                          <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.2)' }}>—</span>
+                          <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.2)' }}>—</span>
                         )}
                       </div>
 
                       {/* Due date */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 28, flexShrink: 0 }}>Due</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', width: 24, flexShrink: 0 }}>Due</span>
                         {activeDue ? (
-                          <span style={{ fontSize: '0.83rem', fontWeight: 600, color: st.overdue ? '#fca5a5' : 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}>📅 {dueLabel}</span>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: st.overdue ? '#fca5a5' : 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}>📅 {dueLabel}</span>
                         ) : (
-                          <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.2)' }}>—</span>
+                          <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.2)' }}>—</span>
                         )}
                       </div>
 
                       {/* Recommitments */}
-                      <RecommitBadge count={recommitCount} dark style={{ fontSize: '0.75rem', padding: '2px 10px', justifySelf: 'start' }} />
+                      <RecommitBadge count={recommitCount} dark style={{ fontSize: '0.64rem', padding: '1px 8px', justifySelf: 'start' }} />
                     </div>
 
                     {/* Notes */}
                     {item.notes && (
-                      <p style={{ margin: 0, fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', lineHeight: 1.5, wordBreak: 'break-word', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                      <p style={{ margin: 0, fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', lineHeight: 1.4, wordBreak: 'break-word', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                         {item.notes}
                       </p>
                     )}
                   </div>
 
                   {/* Right: status badge + (admin) delete */}
-                  <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 14px', borderRadius: 9999, fontSize: '0.8rem', fontWeight: 900, background: st.bg, color: st.text, whiteSpace: 'nowrap' }}>
+                  <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 11px', borderRadius: 9999, fontSize: '0.7rem', fontWeight: 900, background: st.bg, color: st.text, whiteSpace: 'nowrap' }}>
                       {st.label === 'Red' ? '🔴' : st.label === 'Yellow' ? '🟡' : '🟢'}
                       {daysLabel && <span>{daysLabel}</span>}
                     </span>
                     {canManage && (
                       <button onClick={() => deleteAction(item)} title={`Delete this action (from ${item.ownerName}'s board)`}
-                        style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', borderRadius: 8, width: 28, height: 28, cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1, flexShrink: 0 }}>
+                        style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', borderRadius: 7, width: 22, height: 22, cursor: 'pointer', fontSize: '0.78rem', lineHeight: 1, flexShrink: 0 }}>
                         ✕
                       </button>
                     )}
