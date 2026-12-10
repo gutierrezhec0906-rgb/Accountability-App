@@ -25,6 +25,16 @@ const SELECT_STYLE = {
   color: 'rgba(255,255,255,0.75)', cursor: 'pointer', outline: 'none',
 };
 
+// Seasonal touch (Dec) — a handful of snowflakes that only fall around the
+// company logo, not the whole header. Generated once at module load so every
+// render uses the same positions/timings instead of restarting the animation.
+const SNOWFLAKES = Array.from({ length: 10 }, () => ({
+  left: Math.round(Math.random() * 100),
+  duration: (3 + Math.random() * 2.5).toFixed(2),
+  delay: (Math.random() * 4).toFixed(2),
+  size: Math.round(7 + Math.random() * 6),
+}));
+
 export default function TeamBoard() {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
@@ -164,8 +174,27 @@ export default function TeamBoard() {
           {companyLogoUrl && (
             <>
               <div style={{ width: 1, height: 36, background: 'rgba(255,255,255,0.12)', flexShrink: 0 }} />
-              <img src={companyLogoUrl} alt={`${userProfile?.companyName || 'Company'} logo`}
-                style={{ height: 52, maxWidth: 180, width: 'auto', borderRadius: 8, objectFit: 'contain', background: 'white', padding: '4px 8px', flexShrink: 0 }} />
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <img src={companyLogoUrl} alt={`${userProfile?.companyName || 'Company'} logo`}
+                  style={{ height: 52, maxWidth: 180, width: 'auto', borderRadius: 8, objectFit: 'contain', background: 'white', padding: '4px 8px', display: 'block' }} />
+
+                {/* Santa hat, perched on the top-left corner of the logo */}
+                <svg width="34" height="30" viewBox="0 0 34 30" style={{ position: 'absolute', top: -15, left: -8, transform: 'rotate(-20deg)', pointerEvents: 'none', zIndex: 2 }}>
+                  <path d="M2 27 Q1 9 19 3 Q28 0 31 10 L31 21 L3 21 Q2 21 2 27 Z" fill="#dc2626" stroke="#991b1b" strokeWidth="0.6" />
+                  <rect x="0" y="19" width="33" height="7" rx="3.5" fill="white" />
+                  <circle cx="31" cy="8" r="4.5" fill="white" />
+                </svg>
+
+                {/* Snow, confined to the logo's footprint */}
+                <div style={{ position: 'absolute', inset: 0, overflow: 'visible', pointerEvents: 'none', zIndex: 1 }}>
+                  {SNOWFLAKES.map((s, i) => (
+                    <span key={i} className="logo-snowflake" style={{
+                      left: `${s.left}%`, fontSize: s.size,
+                      animationDuration: `${s.duration}s`, animationDelay: `${s.delay}s`,
+                    }}>❄</span>
+                  ))}
+                </div>
+              </div>
             </>
           )}
         </div>
@@ -402,7 +431,23 @@ export default function TeamBoard() {
         </div>
       </div>
 
-      <style>{`@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }`}</style>
+      <style>{`
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
+        @keyframes logo-snowfall {
+          0%   { transform: translateY(-10px) translateX(0); opacity: 0; }
+          10%  { opacity: 0.9; }
+          100% { transform: translateY(70px) translateX(6px); opacity: 0; }
+        }
+        .logo-snowflake {
+          position: absolute;
+          top: -10px;
+          color: white;
+          line-height: 1;
+          animation-name: logo-snowfall;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+        }
+      `}</style>
     </div>
   );
 }
