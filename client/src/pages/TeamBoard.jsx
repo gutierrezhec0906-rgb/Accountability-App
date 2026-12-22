@@ -19,6 +19,15 @@ function computeStatus(dueDate, recommitmentDate) {
   return           { label: 'Green',  color: '#22c55e', bg: '#dcfce7', text: '#15803d', overdue: false, daysLeft: days };
 }
 
+// Tiered color for the % Closed On Time metric: ≤40 red, 41–75 orange,
+// 76–90 yellow, 91–100 green.
+function pctClosedOnTimeColor(pct) {
+  if (pct <= 40) return '#f87171';
+  if (pct <= 75) return '#fb923c';
+  if (pct <= 90) return '#fbbf24';
+  return '#4ade80';
+}
+
 const SELECT_STYLE = {
   padding: '5px 10px', borderRadius: 8, fontSize: '0.78rem', fontWeight: 700,
   border: '1.5px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.06)',
@@ -258,7 +267,7 @@ export default function TeamBoard() {
       {/* ── Closed-action metrics, whole team ── */}
       <div style={{ background: '#0d1829', borderBottom: '1px solid #1e3a6e', padding: '8px 32px', display: 'flex', alignItems: 'center', gap: 28, flexShrink: 0, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '1.1rem', fontWeight: 900, color: pctClosedOnTime === null ? 'rgba(255,255,255,0.3)' : '#4ade80' }}>
+          <span style={{ fontSize: '1.1rem', fontWeight: 900, color: pctClosedOnTime === null ? 'rgba(255,255,255,0.3)' : pctClosedOnTimeColor(pctClosedOnTime) }}>
             {pctClosedOnTime === null ? '—' : `${pctClosedOnTime}%`}
           </span>
           <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>
