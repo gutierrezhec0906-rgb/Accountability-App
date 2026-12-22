@@ -4,7 +4,7 @@ import { collection, getDocs, query, where, doc, getDoc, setDoc } from 'firebase
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { RecommitBadge } from '../components/DateStatus';
-import { exportTeamActionsToExcel } from '../utils/excelExport';
+import { exportTeamActionsToExcel, exportTeamAllActionsToExcel } from '../utils/excelExport';
 
 const REFRESH_INTERVAL = 60;
 
@@ -45,6 +45,7 @@ export default function TeamBoard() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [navigate]);
   const [actions, setActions]       = useState([]);
+  const [allActions, setAllActions] = useState([]); // open + closed, every team member — export only, not shown on screen
   const [loading, setLoading]       = useState(true);
   const [lastRefresh, setLastRefresh] = useState(null);
   const [countdown, setCountdown]   = useState(REFRESH_INTERVAL);
@@ -61,15 +62,19 @@ export default function TeamBoard() {
     if (!companyId) return;
     try {
       const snap = await getDocs(query(collection(db, 'users'), where('companyId', '==', companyId)));
+      const open = [];
       const all = [];
       snap.forEach(docSnap => {
         const data = docSnap.data();
         const name = data.displayName || data.email || 'Unknown';
         (data.visualBoard || []).forEach(item => {
-          if (!item.closed) all.push({ ...item, ownerName: name, ownerUid: docSnap.id });
+          const enriched = { ...item, ownerName: name, ownerUid: docSnap.id };
+          all.push(enriched);
+          if (!item.closed) open.push(enriched);
         });
       });
-      setActions(all);
+      setActions(open);
+      setAllActions(all);
       setLastRefresh(new Date());
       setCountdown(REFRESH_INTERVAL);
     } catch (e) {
@@ -228,6 +233,12 @@ export default function TeamBoard() {
             title="Download the actions currently shown as an Excel file you can share"
             style={{ padding: '5px 14px', borderRadius: 8, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.3)', color: '#4ade80', fontSize: '0.72rem', cursor: 'pointer', fontWeight: 700, whiteSpace: 'nowrap' }}>
             📥 Export to Excel
+          </button>
+          <button
+            onClick={() => exportTeamAllActionsToExcel(allActions, `all-team-actions-${new Date().toISOString().split('T')[0]}.xlsx`, userProfile?.companyName)}
+            title="Download every action for every team member — open and closed, not just what's filtered here"
+            style={{ padding: '5px 14px', borderRadius: 8, background: 'rgba(147,197,253,0.12)', border: '1px solid rgba(147,197,253,0.3)', color: '#93c5fd', fontSize: '0.72rem', cursor: 'pointer', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            📦 Export All (Open + Closed)
           </button>
           {lastRefresh && <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.68rem' }}>{lastRefresh.toLocaleTimeString()}</span>}
         </div>

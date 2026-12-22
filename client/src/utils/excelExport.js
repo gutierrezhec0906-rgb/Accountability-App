@@ -96,3 +96,44 @@ export function exportTeamActionsToExcel(items, filename, companyName) {
   XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
   XLSX.writeFile(wb, filename);
 }
+
+// Full team export — every Accountability Board action for every member of
+// the company, open AND closed, not just what's currently filtered/shown on
+// the Team Action Tracker screen (which only ever displays open actions).
+// `items` are the raw visualBoard entries enriched with ownerName (see
+// TeamBoard.jsx's `allActions` state) — unlike exportTeamActionsToExcel this
+// doesn't depend on the on-screen computeStatus() result, so it works for
+// closed items too.
+export function exportTeamAllActionsToExcel(items, filename, companyName) {
+  const rows = items.map(item => ({
+    'Title': item.title || '',
+    'Creator': item.ownerName || '',
+    'Responsible': item.owner || '',
+    'Due Date': item.dueDate || '',
+    'Status': item.closed ? 'Closed' : statusLabel(item.dueDate, item.recommitmentDate),
+    'Recommitments': item.recommitmentCount || 0,
+    'Closed On Time': item.closed ? (item.closedOnTime ? 'Yes' : 'No') : '',
+    'Closed Date': item.closed ? formatDate(item.closedAt) : '',
+    'Notes': item.notes || '',
+    'Closing Notes': item.closingNotes || '',
+    'Created': formatDate(item.createdAt),
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Title': 'No items to export' }]);
+  ws['!cols'] = [
+    { wch: 44 }, // Title
+    { wch: 20 }, // Creator
+    { wch: 20 }, // Responsible
+    { wch: 12 }, // Due Date
+    { wch: 12 }, // Status
+    { wch: 14 }, // Recommitments
+    { wch: 14 }, // Closed On Time
+    { wch: 12 }, // Closed Date
+    { wch: 44 }, // Notes
+    { wch: 44 }, // Closing Notes
+    { wch: 12 }, // Created
+  ];
+  const wb = XLSX.utils.book_new();
+  const safeSheetName = (companyName || 'All Team Actions').replace(/[/\\?*[\]:]/g, ' ').slice(0, 31) || 'All Team Actions';
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+  XLSX.writeFile(wb, filename);
+}
