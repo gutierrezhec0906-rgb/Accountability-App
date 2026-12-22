@@ -152,6 +152,17 @@ export default function TeamBoard() {
     { label: 'Green',  count: counts.Green,     color: '#4ade80', bg: 'rgba(74,222,128,0.15)'  },
   ];
 
+  // Closed-action metrics across the whole team (allActions includes closed
+  // items; the on-screen list above is open-only). % on time = closed on
+  // time ÷ total closed. Avg recommitments = total recommitments logged on
+  // closed actions ÷ total closed — how much back-and-forth it typically
+  // took before an action actually got closed.
+  const closedActions = allActions.filter(a => a.closed);
+  const closedOnTimeCount = closedActions.filter(a => a.closedOnTime).length;
+  const pctClosedOnTime = closedActions.length ? Math.round((closedOnTimeCount / closedActions.length) * 100) : null;
+  const totalRecommitsOnClosed = closedActions.reduce((sum, a) => sum + (a.recommitmentCount || 0), 0);
+  const avgRecommitsPerClosed = closedActions.length ? (totalRecommitsOnClosed / closedActions.length).toFixed(1) : null;
+
   const hasActiveFilter = filterStatus !== 'All' || creatorFilter !== 'All' || respFilter !== 'All' || sortBy !== 'status';
 
   function clearFilters() {
@@ -241,6 +252,26 @@ export default function TeamBoard() {
             📦 Export All (Open + Closed)
           </button>
           {lastRefresh && <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.68rem' }}>{lastRefresh.toLocaleTimeString()}</span>}
+        </div>
+      </div>
+
+      {/* ── Closed-action metrics, whole team ── */}
+      <div style={{ background: '#0d1829', borderBottom: '1px solid #1e3a6e', padding: '8px 32px', display: 'flex', alignItems: 'center', gap: 28, flexShrink: 0, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: '1.1rem', fontWeight: 900, color: pctClosedOnTime === null ? 'rgba(255,255,255,0.3)' : '#4ade80' }}>
+            {pctClosedOnTime === null ? '—' : `${pctClosedOnTime}%`}
+          </span>
+          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>
+            Closed On Time <span style={{ color: 'rgba(255,255,255,0.25)' }}>({closedOnTimeCount}/{closedActions.length} closed)</span>
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: '1.1rem', fontWeight: 900, color: avgRecommitsPerClosed === null ? 'rgba(255,255,255,0.3)' : '#fbbf24' }}>
+            {avgRecommitsPerClosed === null ? '—' : avgRecommitsPerClosed}
+          </span>
+          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>
+            Avg Recommitments / Closed Action <span style={{ color: 'rgba(255,255,255,0.25)' }}>({totalRecommitsOnClosed} total)</span>
+          </span>
         </div>
       </div>
 
