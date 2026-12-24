@@ -1313,6 +1313,61 @@ exports.eqStrategyDeepDive = onCall(async (request) => {
   return { explanation };
 });
 
+// Team Action Tracker "Run AI Report" — analyzes every currently-open action
+// across the whole team. The raw visualBoard data has no category field, so
+// categorizing each action's theme (for a Pareto breakdown) is the one piece
+// that genuinely needs the model; everything countable from existing fields
+// (by Responsible, overdue counts, etc.) is computed deterministically on the
+// client and passed in here only as grounding context for the narrative —
+// the model is never asked to do arithmetic across the list itself.
+exports.teamActionsAiReport = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+  const { actions, byResponsibleSummary, companyName, language } = request.data || {};
+  if (!Array.isArray(actions) || actions.length === 0) {
+    throw new HttpsError('invalid-argument', 'No open actions to analyze');
+  }
+  const capped = actions.slice(0, 150);
+
+  let systemPrompt = `You are a Lean/operations analyst reviewing a list of OPEN (not yet closed) action items from a company's Accountability Board. For each action, assign ONE short category label (2-4 words) describing its theme or type (e.g. "Equipment & Maintenance", "Safety", "Inventory & Materials", "Quality & Inspection", "Process & Documentation", "Training", "Vendor/Supplier"). Reuse the SAME label for actions with a similar theme — aim for roughly 4 to 8 distinct categories total across the whole list, not one category per action. Then write a short analysis (3-5 sentences, plain and direct, no fluff) for a factory/ops leader audience, covering: where open-action effort is most concentrated by category, any responsible person carrying a notably heavy load, and any overdue or high-recommitment risk pattern worth flagging. Return ONLY a JSON object with exactly two keys: "assignments" — an array with exactly one object per input action IN THE SAME ORDER, each shaped {"i": <0-based index from the input list below>, "category": "<label>"} — and "insights" — the analysis string. No markdown, no code fences, no other text.`;
+  systemPrompt = withLanguageInstruction(systemPrompt, language);
+
+  const itemsText = capped.map((a, i) => {
+    const bits = [`Title: ${(a.title || 'Untitled').slice(0, 140)}`];
+    if (a.owner) bits.push(`Responsible: ${a.owner}`);
+    if (a.ownerName) bits.push(`Created by: ${a.ownerName}`);
+    if (a.dueDate) bits.push(`Due: ${a.dueDate}`);
+    bits.push(`Recommitments: ${a.recommitmentCount || 0}`);
+    bits.push(`Overdue: ${a.overdue ? 'yes' : 'no'}`);
+    return `${i}. ${bits.join(' | ')}`;
+  }).join('\n');
+
+  const summaryText = Array.isArray(byResponsibleSummary) && byResponsibleSummary.length
+    ? byResponsibleSummary.map(r => `${r.name}: ${r.count}`).join(', ')
+    : 'not provided';
+
+  const userPrompt = `Company: ${companyName || 'Unknown'}\nTotal open actions: ${capped.length}\nOpen actions by Responsible (already computed — do not recount): ${summaryText}\n\nActions:\n${itemsText}`;
+
+  const text = await callClaude(systemPrompt, userPrompt, 3000);
+  const cleaned = stripCodeFence(text);
+  let draft;
+  try {
+    draft = JSON.parse(cleaned);
+  } catch {
+    throw new HttpsError('internal', 'AI response could not be parsed — try again');
+  }
+
+  const categoryByIndex = {};
+  (Array.isArray(draft?.assignments) ? draft.assignments : []).forEach(a => {
+    if (a && Number.isInteger(a.i) && typeof a.category === 'string' && a.category.trim()) {
+      categoryByIndex[a.i] = a.category.trim();
+    }
+  });
+  const categories = capped.map((_, i) => categoryByIndex[i] || 'Uncategorized');
+  const insights = typeof draft?.insights === 'string' ? draft.insights.trim() : '';
+
+  return { categories, insights, analyzedCount: capped.length, totalCount: actions.length };
+});
+
 // AI assistant for SMART Goals — drafts all 5 SMART components (Specific,
 // Measurable, Achievable, Relevant, Time-Bound) from a rough goal title/idea,
 // so a user can start from a draft instead of a blank field for each one.

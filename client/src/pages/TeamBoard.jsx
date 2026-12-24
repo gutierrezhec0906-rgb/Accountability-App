@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { collection, getDocs, query, where, doc, getDoc, setDoc } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { RecommitBadge } from '../components/DateStatus';
@@ -44,7 +46,70 @@ const SNOWFLAKES = Array.from({ length: 10 }, () => ({
   size: Math.round(7 + Math.random() * 6),
 }));
 
+// Generic Pareto chart (bars sorted high→low + cumulative % line + 80%
+// reference line), dark-themed to match this page. Mirrors the pattern used
+// for the Waste Pareto Chart in Lean.jsx, generalized to any {label, count}[]
+// data instead of a fixed waste-type enum.
+function ParetoChart({ data, barColor = '#60a5fa' }) {
+  const rows = (data || []).filter(d => d.count > 0).sort((a, b) => b.count - a.count);
+  const total = rows.reduce((s, d) => s + d.count, 0);
+  if (total === 0) return null;
+
+  const W = 640, H = 230, padL = 36, padR = 40, padT = 16, padB = 52;
+  const chartW = W - padL - padR, chartH = H - padT - padB;
+  const maxCount = Math.max(...rows.map(d => d.count));
+  const bw = chartW / rows.length;
+
+  let cum = 0;
+  const pts = rows.map((d) => {
+    cum += d.count;
+    const cumPct = (cum / total) * 100;
+    return { ...d, cumPct };
+  }).map((d, i) => ({ ...d, x: padL + bw * i + bw / 2, cy: padT + chartH - (d.cumPct / 100) * chartH }));
+  const y80 = padT + chartH - 0.8 * chartH;
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', overflow: 'visible' }}>
+      {[0, 25, 50, 75, 100].map(p => {
+        const gy = padT + chartH - (p / 100) * chartH;
+        return <g key={p}>
+          <line x1={padL} y1={gy} x2={padL + chartW} y2={gy} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+          <text x={padL + chartW + 5} y={gy + 3} fontSize="8" fill="rgba(255,255,255,0.3)">{p}%</text>
+        </g>;
+      })}
+      <line x1={padL} y1={y80} x2={padL + chartW} y2={y80} stroke="#f87171" strokeWidth="1.3" strokeDasharray="5 4" />
+      <text x={padL + 2} y={y80 - 4} fontSize="8" fontWeight="700" fill="#f87171">80% — focus here ↑</text>
+      {pts.map((d, i) => {
+        const bh = (d.count / maxCount) * chartH;
+        const withinVital = d.cumPct <= 80 || i === 0;
+        return <g key={d.label}>
+          <rect x={d.x - bw * 0.35} y={padT + chartH - bh} width={bw * 0.7} height={bh}
+            fill={withinVital ? barColor : 'rgba(255,255,255,0.25)'} rx="2" />
+          <text x={d.x} y={padT + chartH - bh - 4} fontSize="9" fontWeight="700" fill="white" textAnchor="middle">{d.count}</text>
+          <text x={d.x} y={padT + chartH + 16} fontSize="8" fill="rgba(255,255,255,0.55)" textAnchor="middle">
+            {d.label.length > 14 ? d.label.slice(0, 13) + '…' : d.label}
+          </text>
+        </g>;
+      })}
+      <polyline points={pts.map(d => `${d.x},${d.cy}`).join(' ')} fill="none" stroke="#2dd4bf" strokeWidth="2" />
+      {pts.map(d => <circle key={d.label} cx={d.x} cy={d.cy} r="3" fill="#2dd4bf" />)}
+    </svg>
+  );
+}
+
+// Tally a list of items into [{label, count}] by a key function, sorted
+// high→low. Used for the deterministic (no-AI) breakdowns in the AI report.
+function tallyBy(items, keyFn) {
+  const counts = new Map();
+  items.forEach(it => {
+    const key = (keyFn(it) || '').trim() || 'Unassigned';
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return Array.from(counts.entries()).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+}
+
 export default function TeamBoard() {
+  const { i18n } = useTranslation();
   const { userProfile } = useAuth();
   const navigate = useNavigate();
 
@@ -59,6 +124,11 @@ export default function TeamBoard() {
   const [lastRefresh, setLastRefresh] = useState(null);
   const [countdown, setCountdown]   = useState(REFRESH_INTERVAL);
   const [companyLogoUrl, setCompanyLogoUrl] = useState('');
+
+  // AI Report — on-demand, run-when-asked analysis of the currently open actions
+  const [aiReport, setAiReport] = useState(null); // { categories: [{label,count}], byResponsible, byCreator, insights, analyzedCount, totalCount }
+  const [aiReportLoading, setAiReportLoading] = useState(false);
+  const [aiReportError, setAiReportError] = useState('');
 
   // Filters
   const [filterStatus,  setFilterStatus]  = useState('All');
@@ -130,6 +200,49 @@ export default function TeamBoard() {
   }, [lastRefresh]);
 
   const enriched = actions.map(a => ({ ...a, st: computeStatus(a.dueDate, a.recommitmentDate) }));
+
+  // "Run AI Report" — the AI only supplies a theme/category per action (the
+  // one thing genuinely not computable from existing fields); the
+  // by-Responsible and by-Creator breakdowns below are plain deterministic
+  // tallies over the currently OPEN actions, same data the AI is given as
+  // grounding context for its narrative.
+  async function runAiReport() {
+    if (!enriched.length) { setAiReportError('No open actions to analyze.'); return; }
+    setAiReportLoading(true);
+    setAiReportError('');
+    try {
+      const sample = enriched.slice(0, 150);
+      const payload = sample.map(a => ({
+        title: a.title || '',
+        owner: a.owner || '',
+        ownerName: a.ownerName || '',
+        dueDate: a.recommitmentDate || a.dueDate || '',
+        recommitmentCount: a.recommitmentCount || 0,
+        overdue: !!a.st?.overdue,
+      }));
+      const byResponsible = tallyBy(enriched, a => a.owner);
+      const byResponsibleSummary = byResponsible.slice(0, 15).map(r => ({ name: r.label, count: r.count }));
+      const fn = httpsCallable(getFunctions(), 'teamActionsAiReport');
+      const res = await fn({ actions: payload, byResponsibleSummary, companyName: userProfile?.companyName, language: i18n.language });
+
+      const categoriesRaw = Array.isArray(res.data?.categories) ? res.data.categories : [];
+      const catCounts = new Map();
+      categoriesRaw.forEach(c => { const key = c || 'Uncategorized'; catCounts.set(key, (catCounts.get(key) || 0) + 1); });
+      const categories = Array.from(catCounts.entries()).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+
+      setAiReport({
+        categories,
+        byResponsible,
+        byCreator: tallyBy(enriched, a => a.ownerName),
+        insights: res.data?.insights || '',
+        analyzedCount: res.data?.analyzedCount || payload.length,
+        totalCount: res.data?.totalCount || enriched.length,
+      });
+    } catch (e) {
+      setAiReportError(e?.message || 'AI report failed — try again.');
+    }
+    setAiReportLoading(false);
+  }
 
   const counts = { Green: 0, Yellow: 0, Red: 0 };
   enriched.forEach(a => { if (counts[a.st.label] !== undefined) counts[a.st.label]++; });
@@ -477,10 +590,77 @@ export default function TeamBoard() {
             <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.4)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{s.label}</span>
           </div>
         ))}
+        <button
+          onClick={runAiReport}
+          disabled={aiReportLoading || !enriched.length}
+          title="AI-analyzed breakdown of currently open actions — by theme, by Responsible, by Creator"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '7px 16px', borderRadius: 8,
+            background: 'rgba(167,139,250,0.15)', border: '1px solid rgba(167,139,250,0.35)', color: '#c4b5fd',
+            fontSize: '0.78rem', fontWeight: 800, cursor: aiReportLoading || !enriched.length ? 'default' : 'pointer',
+            opacity: aiReportLoading || !enriched.length ? 0.6 : 1, whiteSpace: 'nowrap',
+          }}>
+          🤖 {aiReportLoading ? 'Analyzing…' : 'Run AI Report'}
+        </button>
         <div style={{ marginLeft: 'auto', fontSize: '0.68rem', color: 'rgba(255,255,255,0.25)', letterSpacing: '0.04em' }}>
           {userProfile?.companyName} · Auto-refresh every {REFRESH_INTERVAL}s
         </div>
       </div>
+
+      {/* ── AI Report modal ── */}
+      {(aiReport || aiReportLoading || aiReportError) && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+          <div style={{ background: '#111d3d', borderRadius: 16, width: '100%', maxWidth: 820, maxHeight: '90vh', overflowY: 'auto', border: '1px solid #1e3a6e', boxShadow: '0 24px 70px rgba(0,0,0,0.5)' }}>
+            <div style={{ padding: '1.1rem 1.5rem', borderBottom: '1px solid #1e3a6e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, background: '#111d3d', zIndex: 1 }}>
+              <div>
+                <h3 style={{ margin: 0, color: 'white', fontSize: '1.1rem', fontWeight: 900 }}>🤖 AI Report — Open Actions</h3>
+                {aiReport && <p style={{ margin: '2px 0 0', color: 'rgba(255,255,255,0.4)', fontSize: '0.75rem' }}>
+                  Analyzed {aiReport.analyzedCount} of {aiReport.totalCount} currently open actions
+                </p>}
+              </div>
+              <button onClick={() => { setAiReport(null); setAiReportError(''); }}
+                style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: 'white', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', fontSize: '0.9rem', flexShrink: 0 }}>✕</button>
+            </div>
+
+            <div style={{ padding: '1.5rem' }}>
+              {aiReportLoading && (
+                <p style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '2rem 0' }}>Analyzing open actions…</p>
+              )}
+              {aiReportError && (
+                <p style={{ color: '#fca5a5', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '0.75rem 1rem', fontSize: '0.85rem' }}>{aiReportError}</p>
+              )}
+              {aiReport && !aiReportLoading && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  {aiReport.insights && (
+                    <div style={{ background: 'rgba(167,139,250,0.1)', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '1rem 1.25rem' }}>
+                      <p style={{ margin: '0 0 6px', fontSize: '0.7rem', fontWeight: 800, color: '#c4b5fd', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Where the team is focusing</p>
+                      <p style={{ margin: 0, color: 'rgba(255,255,255,0.85)', fontSize: '0.88rem', lineHeight: 1.6 }}>{aiReport.insights}</p>
+                    </div>
+                  )}
+
+                  <div>
+                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>📊 Open Actions by Category (Pareto)</h4>
+                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>AI-inferred theme per action, from the title and notes.</p>
+                    <ParetoChart data={aiReport.categories} barColor="#a78bfa" />
+                  </div>
+
+                  <div>
+                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>🎯 Open Actions by Responsible</h4>
+                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>Who's carrying the most open work right now.</p>
+                    <ParetoChart data={aiReport.byResponsible} barColor="#67e8f9" />
+                  </div>
+
+                  <div>
+                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>👤 Open Actions by Creator</h4>
+                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>Who's opening the most actions.</p>
+                    <ParetoChart data={aiReport.byCreator} barColor="#a5b4fc" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
