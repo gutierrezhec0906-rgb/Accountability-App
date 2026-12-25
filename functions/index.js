@@ -1322,13 +1322,16 @@ exports.eqStrategyDeepDive = onCall(async (request) => {
 // the model is never asked to do arithmetic across the list itself.
 exports.teamActionsAiReport = onCall(async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
-  const { actions, byResponsibleSummary, companyName, language } = request.data || {};
+  const { actions, byResponsibleSummary, companyName, language, scope } = request.data || {};
+  const isClosed = scope === 'closed';
   if (!Array.isArray(actions) || actions.length === 0) {
-    throw new HttpsError('invalid-argument', 'No open actions to analyze');
+    throw new HttpsError('invalid-argument', isClosed ? 'No closed actions to analyze' : 'No open actions to analyze');
   }
   const capped = actions.slice(0, 150);
 
-  let systemPrompt = `You are a Lean/operations analyst reviewing a list of OPEN (not yet closed) action items from a company's Accountability Board. For each action, assign ONE short category label (2-4 words) describing its theme or type (e.g. "Equipment & Maintenance", "Safety", "Inventory & Materials", "Quality & Inspection", "Process & Documentation", "Training", "Vendor/Supplier"). Reuse the SAME label for actions with a similar theme — aim for roughly 4 to 8 distinct categories total across the whole list, not one category per action. Then write a short analysis (3-5 sentences, plain and direct, no fluff) for a factory/ops leader audience, covering: where open-action effort is most concentrated by category, any responsible person carrying a notably heavy load, and any overdue or high-recommitment risk pattern worth flagging. Return ONLY a JSON object with exactly two keys: "assignments" — an array with exactly one object per input action IN THE SAME ORDER, each shaped {"i": <0-based index from the input list below>, "category": "<label>"} — and "insights" — the analysis string. No markdown, no code fences, no other text.`;
+  let systemPrompt = isClosed
+    ? `You are a Lean/operations analyst reviewing a list of CLOSED (already completed) action items from a company's Accountability Board. For each action, assign ONE short category label (2-4 words) describing its theme or type (e.g. "Equipment & Maintenance", "Safety", "Inventory & Materials", "Quality & Inspection", "Process & Documentation", "Training", "Vendor/Supplier"). Reuse the SAME label for actions with a similar theme — aim for roughly 4 to 8 distinct categories total across the whole list, not one category per action. Then write a short analysis (3-5 sentences, plain and direct, no fluff) for a factory/ops leader audience, covering: what kind of work the team spends most of its CLOSED-action effort on, which category or responsible person has the weakest on-time-closure rate or the most recommitments before getting closed (a sign of friction or difficulty), and any other pattern worth flagging about how work actually gets finished here. Return ONLY a JSON object with exactly two keys: "assignments" — an array with exactly one object per input action IN THE SAME ORDER, each shaped {"i": <0-based index from the input list below>, "category": "<label>"} — and "insights" — the analysis string. No markdown, no code fences, no other text.`
+    : `You are a Lean/operations analyst reviewing a list of OPEN (not yet closed) action items from a company's Accountability Board. For each action, assign ONE short category label (2-4 words) describing its theme or type (e.g. "Equipment & Maintenance", "Safety", "Inventory & Materials", "Quality & Inspection", "Process & Documentation", "Training", "Vendor/Supplier"). Reuse the SAME label for actions with a similar theme — aim for roughly 4 to 8 distinct categories total across the whole list, not one category per action. Then write a short analysis (3-5 sentences, plain and direct, no fluff) for a factory/ops leader audience, covering: where open-action effort is most concentrated by category, any responsible person carrying a notably heavy load, and any overdue or high-recommitment risk pattern worth flagging. Return ONLY a JSON object with exactly two keys: "assignments" — an array with exactly one object per input action IN THE SAME ORDER, each shaped {"i": <0-based index from the input list below>, "category": "<label>"} — and "insights" — the analysis string. No markdown, no code fences, no other text.`;
   systemPrompt = withLanguageInstruction(systemPrompt, language);
 
   const itemsText = capped.map((a, i) => {
@@ -1337,7 +1340,11 @@ exports.teamActionsAiReport = onCall(async (request) => {
     if (a.ownerName) bits.push(`Created by: ${a.ownerName}`);
     if (a.dueDate) bits.push(`Due: ${a.dueDate}`);
     bits.push(`Recommitments: ${a.recommitmentCount || 0}`);
-    bits.push(`Overdue: ${a.overdue ? 'yes' : 'no'}`);
+    if (isClosed) {
+      bits.push(`Closed on time: ${a.closedOnTime ? 'yes' : 'no'}`);
+    } else {
+      bits.push(`Overdue: ${a.overdue ? 'yes' : 'no'}`);
+    }
     return `${i}. ${bits.join(' | ')}`;
   }).join('\n');
 
@@ -1345,7 +1352,8 @@ exports.teamActionsAiReport = onCall(async (request) => {
     ? byResponsibleSummary.map(r => `${r.name}: ${r.count}`).join(', ')
     : 'not provided';
 
-  const userPrompt = `Company: ${companyName || 'Unknown'}\nTotal open actions: ${capped.length}\nOpen actions by Responsible (already computed — do not recount): ${summaryText}\n\nActions:\n${itemsText}`;
+  const scopeLabel = isClosed ? 'closed' : 'open';
+  const userPrompt = `Company: ${companyName || 'Unknown'}\nTotal ${scopeLabel} actions: ${capped.length}\n${isClosed ? 'Closed' : 'Open'} actions by Responsible (already computed — do not recount): ${summaryText}\n\nActions:\n${itemsText}`;
 
   const text = await callClaude(systemPrompt, userPrompt, 3000);
   const cleaned = stripCodeFence(text);

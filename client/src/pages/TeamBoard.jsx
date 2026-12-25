@@ -128,6 +128,7 @@ export default function TeamBoard() {
   // AI Report — on-demand, run-when-asked analysis of the currently open actions
   const [aiReport, setAiReport] = useState(null); // { categories: [{label,count}], byResponsible, byCreator, insights, analyzedCount, totalCount }
   const [aiReportLoading, setAiReportLoading] = useState(false);
+  const [aiReportRunningScope, setAiReportRunningScope] = useState(null); // 'open' | 'closed' while a report is in flight
   const [aiReportError, setAiReportError] = useState('');
 
   // Filters
@@ -204,26 +205,32 @@ export default function TeamBoard() {
   // "Run AI Report" — the AI only supplies a theme/category per action (the
   // one thing genuinely not computable from existing fields); the
   // by-Responsible and by-Creator breakdowns below are plain deterministic
-  // tallies over the currently OPEN actions, same data the AI is given as
-  // grounding context for its narrative.
-  async function runAiReport() {
-    if (!enriched.length) { setAiReportError('No open actions to analyze.'); return; }
+  // tallies over the source list, same data the AI is given as grounding
+  // context for its narrative. scope 'open' analyzes the currently open
+  // actions shown on screen; scope 'closed' analyzes every closed action
+  // across the whole team (from allActions, fetched for the Export All
+  // button) so the narrative can speak to how work actually gets finished.
+  async function runAiReport(scope = 'open') {
+    const isClosed = scope === 'closed';
+    const source = isClosed ? allActions.filter(a => a.closed) : enriched;
+    if (!source.length) { setAiReportError(isClosed ? 'No closed actions to analyze.' : 'No open actions to analyze.'); return; }
     setAiReportLoading(true);
+    setAiReportRunningScope(scope);
     setAiReportError('');
     try {
-      const sample = enriched.slice(0, 150);
+      const sample = source.slice(0, 150);
       const payload = sample.map(a => ({
         title: a.title || '',
         owner: a.owner || '',
         ownerName: a.ownerName || '',
         dueDate: a.recommitmentDate || a.dueDate || '',
         recommitmentCount: a.recommitmentCount || 0,
-        overdue: !!a.st?.overdue,
+        ...(isClosed ? { closedOnTime: !!a.closedOnTime } : { overdue: !!a.st?.overdue }),
       }));
-      const byResponsible = tallyBy(enriched, a => a.owner);
+      const byResponsible = tallyBy(source, a => a.owner);
       const byResponsibleSummary = byResponsible.slice(0, 15).map(r => ({ name: r.label, count: r.count }));
       const fn = httpsCallable(getFunctions(), 'teamActionsAiReport');
-      const res = await fn({ actions: payload, byResponsibleSummary, companyName: userProfile?.companyName, language: i18n.language });
+      const res = await fn({ actions: payload, byResponsibleSummary, companyName: userProfile?.companyName, language: i18n.language, scope });
 
       const categoriesRaw = Array.isArray(res.data?.categories) ? res.data.categories : [];
       const catCounts = new Map();
@@ -231,17 +238,19 @@ export default function TeamBoard() {
       const categories = Array.from(catCounts.entries()).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
 
       setAiReport({
+        scope,
         categories,
         byResponsible,
-        byCreator: tallyBy(enriched, a => a.ownerName),
+        byCreator: tallyBy(source, a => a.ownerName),
         insights: res.data?.insights || '',
         analyzedCount: res.data?.analyzedCount || payload.length,
-        totalCount: res.data?.totalCount || enriched.length,
+        totalCount: res.data?.totalCount || source.length,
       });
     } catch (e) {
       setAiReportError(e?.message || 'AI report failed — try again.');
     }
     setAiReportLoading(false);
+    setAiReportRunningScope(null);
   }
 
   const counts = { Green: 0, Yellow: 0, Red: 0 };
@@ -591,7 +600,7 @@ export default function TeamBoard() {
           </div>
         ))}
         <button
-          onClick={runAiReport}
+          onClick={() => runAiReport('open')}
           disabled={aiReportLoading || !enriched.length}
           title="AI-analyzed breakdown of currently open actions — by theme, by Responsible, by Creator"
           style={{
@@ -600,7 +609,19 @@ export default function TeamBoard() {
             fontSize: '0.78rem', fontWeight: 800, cursor: aiReportLoading || !enriched.length ? 'default' : 'pointer',
             opacity: aiReportLoading || !enriched.length ? 0.6 : 1, whiteSpace: 'nowrap',
           }}>
-          🤖 {aiReportLoading ? 'Analyzing…' : 'Run AI Report'}
+          🤖 {aiReportLoading && aiReportRunningScope === 'open' ? 'Analyzing…' : 'Run AI Report (Open)'}
+        </button>
+        <button
+          onClick={() => runAiReport('closed')}
+          disabled={aiReportLoading || !closedActions.length}
+          title="AI-analyzed breakdown of closed actions — by theme, by Responsible, by Creator"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '7px 16px', borderRadius: 8,
+            background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.3)', color: '#86efac',
+            fontSize: '0.78rem', fontWeight: 800, cursor: aiReportLoading || !closedActions.length ? 'default' : 'pointer',
+            opacity: aiReportLoading || !closedActions.length ? 0.6 : 1, whiteSpace: 'nowrap',
+          }}>
+          🤖 {aiReportLoading && aiReportRunningScope === 'closed' ? 'Analyzing…' : 'Run AI Report (Closed)'}
         </button>
         <div style={{ marginLeft: 'auto', fontSize: '0.68rem', color: 'rgba(255,255,255,0.25)', letterSpacing: '0.04em' }}>
           {userProfile?.companyName} · Auto-refresh every {REFRESH_INTERVAL}s
@@ -613,9 +634,11 @@ export default function TeamBoard() {
           <div style={{ background: '#111d3d', borderRadius: 16, width: '100%', maxWidth: 820, maxHeight: '90vh', overflowY: 'auto', border: '1px solid #1e3a6e', boxShadow: '0 24px 70px rgba(0,0,0,0.5)' }}>
             <div style={{ padding: '1.1rem 1.5rem', borderBottom: '1px solid #1e3a6e', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, background: '#111d3d', zIndex: 1 }}>
               <div>
-                <h3 style={{ margin: 0, color: 'white', fontSize: '1.1rem', fontWeight: 900 }}>🤖 AI Report — Open Actions</h3>
+                <h3 style={{ margin: 0, color: 'white', fontSize: '1.1rem', fontWeight: 900 }}>
+                  🤖 AI Report — {(aiReport?.scope || aiReportRunningScope) === 'closed' ? 'Closed Actions' : 'Open Actions'}
+                </h3>
                 {aiReport && <p style={{ margin: '2px 0 0', color: 'rgba(255,255,255,0.4)', fontSize: '0.75rem' }}>
-                  Analyzed {aiReport.analyzedCount} of {aiReport.totalCount} currently open actions
+                  Analyzed {aiReport.analyzedCount} of {aiReport.totalCount} {aiReport.scope === 'closed' ? 'closed' : 'currently open'} actions
                 </p>}
               </div>
               <button onClick={() => { setAiReport(null); setAiReportError(''); }}
@@ -624,39 +647,48 @@ export default function TeamBoard() {
 
             <div style={{ padding: '1.5rem' }}>
               {aiReportLoading && (
-                <p style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '2rem 0' }}>Analyzing open actions…</p>
+                <p style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '2rem 0' }}>
+                  Analyzing {aiReportRunningScope === 'closed' ? 'closed' : 'open'} actions…
+                </p>
               )}
               {aiReportError && (
                 <p style={{ color: '#fca5a5', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '0.75rem 1rem', fontSize: '0.85rem' }}>{aiReportError}</p>
               )}
-              {aiReport && !aiReportLoading && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-                  {aiReport.insights && (
-                    <div style={{ background: 'rgba(167,139,250,0.1)', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '1rem 1.25rem' }}>
-                      <p style={{ margin: '0 0 6px', fontSize: '0.7rem', fontWeight: 800, color: '#c4b5fd', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Where the team is focusing</p>
-                      <p style={{ margin: 0, color: 'rgba(255,255,255,0.85)', fontSize: '0.88rem', lineHeight: 1.6 }}>{aiReport.insights}</p>
+              {aiReport && !aiReportLoading && (() => {
+                const label = aiReport.scope === 'closed' ? 'Closed' : 'Open';
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                    {aiReport.insights && (
+                      <div style={{ background: 'rgba(167,139,250,0.1)', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '1rem 1.25rem' }}>
+                        <p style={{ margin: '0 0 6px', fontSize: '0.7rem', fontWeight: 800, color: '#c4b5fd', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                          {aiReport.scope === 'closed' ? 'How work actually gets finished' : 'Where the team is focusing'}
+                        </p>
+                        <p style={{ margin: 0, color: 'rgba(255,255,255,0.85)', fontSize: '0.88rem', lineHeight: 1.6 }}>{aiReport.insights}</p>
+                      </div>
+                    )}
+
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>📊 {label} Actions by Category (Pareto)</h4>
+                      <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>AI-inferred theme per action, from the title and notes.</p>
+                      <ParetoChart data={aiReport.categories} barColor="#a78bfa" />
                     </div>
-                  )}
 
-                  <div>
-                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>📊 Open Actions by Category (Pareto)</h4>
-                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>AI-inferred theme per action, from the title and notes.</p>
-                    <ParetoChart data={aiReport.categories} barColor="#a78bfa" />
-                  </div>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>🎯 {label} Actions by Responsible</h4>
+                      <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>
+                        {aiReport.scope === 'closed' ? "Who's closed the most work." : "Who's carrying the most open work right now."}
+                      </p>
+                      <ParetoChart data={aiReport.byResponsible} barColor="#67e8f9" />
+                    </div>
 
-                  <div>
-                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>🎯 Open Actions by Responsible</h4>
-                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>Who's carrying the most open work right now.</p>
-                    <ParetoChart data={aiReport.byResponsible} barColor="#67e8f9" />
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>👤 {label} Actions by Creator</h4>
+                      <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>Who's opening the most actions.</p>
+                      <ParetoChart data={aiReport.byCreator} barColor="#a5b4fc" />
+                    </div>
                   </div>
-
-                  <div>
-                    <h4 style={{ margin: '0 0 4px', color: 'white', fontSize: '0.9rem', fontWeight: 800 }}>👤 Open Actions by Creator</h4>
-                    <p style={{ margin: '0 0 8px', color: 'rgba(255,255,255,0.4)', fontSize: '0.74rem' }}>Who's opening the most actions.</p>
-                    <ParetoChart data={aiReport.byCreator} barColor="#a5b4fc" />
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>
