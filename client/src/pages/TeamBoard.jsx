@@ -325,12 +325,12 @@ export default function TeamBoard() {
                 <img src={companyLogoUrl} alt={`${userProfile?.companyName || 'Company'} logo`}
                   style={{ height: 52, maxWidth: 180, width: 'auto', borderRadius: 8, objectFit: 'contain', background: 'white', padding: '4px 8px', display: 'block' }} />
 
-                {/* Santa hat, perched on the top-left corner of the logo */}
-                <svg width="34" height="30" viewBox="0 0 34 30" style={{ position: 'absolute', top: -15, left: -8, transform: 'rotate(-20deg)', pointerEvents: 'none', zIndex: 2 }}>
-                  <path d="M2 27 Q1 9 19 3 Q28 0 31 10 L31 21 L3 21 Q2 21 2 27 Z" fill="#dc2626" stroke="#991b1b" strokeWidth="0.6" />
-                  <rect x="0" y="19" width="33" height="7" rx="3.5" fill="white" />
-                  <circle cx="31" cy="8" r="4.5" fill="white" />
-                </svg>
+                {/* Santa hat removed for the season — re-add around Dec 2027.
+                    Was an SVG here, perched top-left, rotate(-20deg):
+                      <path d="M2 27 Q1 9 19 3 Q28 0 31 10 L31 21 L3 21 Q2 21 2 27 Z" fill="#dc2626" stroke="#991b1b" strokeWidth="0.6" />
+                      <rect x="0" y="19" width="33" height="7" rx="3.5" fill="white" />
+                      <circle cx="31" cy="8" r="4.5" fill="white" />
+                    See commit b9a846d for the full original snippet. */}
 
                 {/* Snow, confined to the logo's footprint */}
                 <div style={{ position: 'absolute', inset: 0, overflow: 'visible', pointerEvents: 'none', zIndex: 1 }}>
