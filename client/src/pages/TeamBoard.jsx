@@ -325,6 +325,16 @@ export default function TeamBoard() {
                 <img src={companyLogoUrl} alt={`${userProfile?.companyName || 'Company'} logo`}
                   style={{ height: 52, maxWidth: 180, width: 'auto', borderRadius: 8, objectFit: 'contain', background: 'white', padding: '4px 8px', display: 'block' }} />
 
+                {/* New Year banner — remove entirely by 2027-01-08 (one-off, not recurring like the hat) */}
+                <div style={{
+                  position: 'absolute', top: -20, left: '50%', transform: 'translateX(-50%)',
+                  whiteSpace: 'nowrap', fontSize: '0.64rem', fontWeight: 900, color: '#fbbf24',
+                  textShadow: '0 1px 3px rgba(0,0,0,0.6)', letterSpacing: '0.02em',
+                  pointerEvents: 'none', zIndex: 3,
+                }}>
+                  🎉 Happy New Year 2027 🎉
+                </div>
+
                 {/* Santa hat removed for the season — re-add around Dec 2027.
                     Was an SVG here, perched top-left, rotate(-20deg):
                       <path d="M2 27 Q1 9 19 3 Q28 0 31 10 L31 21 L3 21 Q2 21 2 27 Z" fill="#dc2626" stroke="#991b1b" strokeWidth="0.6" />
